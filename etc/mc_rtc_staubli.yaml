@@ -1,0 +1,10 @@
+---
+# Interface specific parameters (mc_staubli_val3)
+STAUBLI_VAL3:
+  ControlMode: Position # Can be: Position/Velocity/Torque
+
+  staubli_tx60: # Name of the robot in the controller
+    ip: "localhost"
+
+  staubli_tx2_60: # Name of the robot in the controller
+    ip: "172.16.0.52"

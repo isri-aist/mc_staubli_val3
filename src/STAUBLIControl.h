@@ -1,0 +1,178 @@
+#pragma once
+
+#include <condition_variable>
+
+#include <iostream>
+#include <mc_control/mc_global_controller.h>
+
+#include "ControlMode.h"
+#include "STAUBLIControlType.h"
+
+#include <mc_rtc/logging.h>
+#include <mc_staubli_val3/DriverBridgeVAL3.h>
+
+namespace mc_staubli_val3
+{
+template<ControlMode cm>
+struct STAUBLIControlLoop
+{
+  STAUBLIControlLoop(Driver driver, const std::string & name, const std::string & ip, double cycle_s);
+
+  void init(mc_control::MCGlobalController & controller);
+
+  void updateSensors(mc_control::MCGlobalController & controller);
+
+  void updateControl(mc_control::MCGlobalController & controller);
+
+  void controlThread(mc_control::MCGlobalController & controller,
+                     std::mutex & startM,
+                     std::condition_variable & startCV,
+                     bool & start,
+                     bool & running);
+
+  Mode mode();
+
+private:
+  std::string name_;
+  mc_rtc::Logger logger_;
+  size_t sensor_id_ = 0;
+  rbd::MultiBodyConfig command_;
+  size_t control_id_ = 0;
+  size_t prev_control_id_ = 0;
+  double delay_ = 0;
+  double cycle_s_ = 0;
+
+  STAUBLISensorInfo state_;
+
+  std::unique_ptr<DriverBridge> driverBridge_{nullptr};
+  STAUBLIControlType<cm> control_;
+
+  // To protect against concurrent read/write between:
+  // - the thread STAUBLIControlLoop::controlThread
+  // - the method STAUBLIControlLoop::updateSensors called from the controller_run thread (before
+  // MCGlobalController::run)
+  mutable std::mutex updateSensorsMutex_;
+  mutable std::mutex updateControlMutex_;
+
+  std::vector<double> sensorsBuffer_ = std::vector<double>(6, 0.0);
+};
+
+template<ControlMode cm>
+using StaubliControlLoopPtr = std::unique_ptr<STAUBLIControlLoop<cm>>;
+
+template<ControlMode cm>
+STAUBLIControlLoop<cm>::STAUBLIControlLoop(Driver driver,
+                                           const std::string & name,
+                                           const std::string & ip,
+                                           double cycle_s)
+: name_(name), logger_(mc_rtc::Logger::Policy::THREADED, "/tmp", "mc-staubli-" + name_), cycle_s_(cycle_s)
+{
+  if(driver == Driver::val3)
+  {
+    driverBridge_ = std::make_unique<DriverBridgeVAL3>(ip);
+  }
+}
+
+template<ControlMode cm>
+void STAUBLIControlLoop<cm>::init(mc_control::MCGlobalController & controller)
+{
+  // No need for thread synchronization here as the STAUBLIControlLoop::controlThread is not yet running
+
+  driverBridge_->sync(); // ensures that we got the first data
+  logger_.start(controller.current_controller(), cycle_s_);
+  logger_.addLogEntry("sensor_id", [this] { return sensor_id_; });
+  logger_.addLogEntry("prev_control_id", [this]() { return prev_control_id_; });
+  logger_.addLogEntry("control_id", [this]() { return control_id_; });
+  logger_.addLogEntry("delay", [this]() { return delay_; });
+
+  auto & robot = controller.controller().robots().robot(name_);
+  auto & real = controller.controller().realRobots().robot(name_);
+  state_.qIn_ = driverBridge_->getActualQ();
+
+  state_.torqIn_ = driverBridge_->getJointTorques();
+  const auto & rjo = robot.refJointOrder();
+
+  for(size_t i = 0; i < rjo.size(); ++i)
+  {
+    auto jIndex = robot.jointIndexInMBC(i);
+    robot.mbc().q[jIndex][0] = state_.qIn_[i];
+    // robot.mbc().jointTorque[jIndex][0] = state_.torqIn_[i];
+  }
+
+  updateSensors(controller);
+  updateControl(controller);
+
+  robot.forwardKinematics();
+  real.mbc() = robot.mbc();
+}
+
+template<ControlMode cm>
+void STAUBLIControlLoop<cm>::updateSensors(mc_control::MCGlobalController & controller)
+{
+  std::lock_guard<std::mutex> lock(
+      updateSensorsMutex_); // protects against conurrent write from the STAUBLIControlLoop::updatecontrol thread
+  auto & robot = controller.robots().robot(name_);
+  using GC = mc_control::MCGlobalController;
+  using set_sensor_t = void (GC::*)(const std::string &, const std::vector<double> &);
+  auto updateSensor = [&controller, &robot, this](set_sensor_t set_sensor, const std::vector<double> & data)
+  {
+    assert(sensorsBuffer_.size() == 6);
+    std::memcpy(sensorsBuffer_.data(), data.data(), 6 * sizeof(double));
+    (controller.*set_sensor)(robot.name(), sensorsBuffer_);
+  };
+
+  updateSensor(&GC::setEncoderValues, state_.qIn_);
+  // updateSensor(&GC::setEncoderVelocities, state_.dqIn_);
+  // updateSensor(&GC::setJointTorques, state_.torqIn_);
+}
+
+template<ControlMode cm>
+void STAUBLIControlLoop<cm>::updateControl(mc_control::MCGlobalController & controller)
+{
+  std::lock_guard<std::mutex> lock(updateControlMutex_);
+  // In the same thread as MCGlobalController::run, thus we don't need synchronization here
+  auto & robot = controller.robots().robot(name_);
+  command_ = robot.mbc();
+
+  control_id_++;
+}
+
+template<ControlMode cm>
+void STAUBLIControlLoop<cm>::controlThread(mc_control::MCGlobalController & controller,
+                                           std::mutex & startM,
+                                           std::condition_variable & startCV,
+                                           bool & start,
+                                           bool & running)
+{
+  {
+    std::unique_lock<std::mutex> lock(startM);
+    startCV.wait(lock, [&]() { return start; });
+  }
+
+  while(running)
+  {
+    driverBridge_->sync();
+    {
+      std::lock_guard<std::mutex> lock(updateSensorsMutex_);
+      state_.qIn_ = driverBridge_->getActualQ();
+      state_.torqIn_ = driverBridge_->getJointTorques();
+      driverBridge_->setDataRead();
+    }
+    auto command = rbd::MultiBodyConfig{};
+    {
+      std::lock_guard<std::mutex> lock(updateControlMutex_);
+      command = command_;
+    }
+    using namespace std::chrono;
+    auto time_ms = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    control_.control(*driverBridge_, controller.robots().robot(name_), command);
+  }
+}
+
+template<ControlMode cm>
+Mode STAUBLIControlLoop<cm>::mode()
+{
+  return driverBridge_->mode();
+}
+
+} // namespace mc_staubli_val3

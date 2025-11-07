@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Database xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.staubli.com/robotics/VAL3/Data/2">
+  <Datas>
+    <Data name="mNomSpeed" access="private" xsi:type="array" type="mdesc" size="1" />
+    <Data name="siTcpIpState" access="private" xsi:type="array" type="sio" size="1">
+      <Value key="0" link="Socket\State" />
+    </Data>
+    <Data name="siTcpIpMotion" access="private" xsi:type="array" type="sio" size="1">
+      <Value key="0" link="Socket\Motion" />
+    </Data>
+    <Data name="nConnFlagState" access="public" xsi:type="array" type="num" size="1" />
+    <Data name="bFbkOverrun" access="public" xsi:type="array" type="bool" size="1" />
+    <Data name="nJointsPose" access="public" xsi:type="array" type="num" size="6" />
+    <Data name="nDataOutByte" access="public" xsi:type="array" type="num" size="24" />
+    <Data name="tTool" access="private" xsi:type="array" type="tool" size="1">
+      <Value key="0" fatherId="flange[0]" />
+    </Data>
+    <Data name="bRecvOverrun" access="private" xsi:type="array" type="bool" size="1" />
+  </Datas>
+</Database>

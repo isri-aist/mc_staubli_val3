@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Programs xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.staubli.com/robotics/VAL3/Program/2">
+  <Program name="fetchStatus">
+    <Locals>
+      <Local name="l_nByte" type="num" xsi:type="array" size="1" />
+      <Local name="l_nBytesRecv" type="num" xsi:type="array" size="1" />
+      <Local name="l_nHtbt" type="num" xsi:type="array" size="1" />
+      <Local name="l_nHtbtB" type="num" xsi:type="array" size="1" />
+      <Local name="l_nIndex" type="num" xsi:type="array" size="1" />
+    </Locals>
+    <Code><![CDATA[begin
+  while (true)
+    l_nBytesRecv=0
+    l_nIndex = sioGet(siTcpIpState, l_nByte)
+    if (l_nIndex == -1)
+      // connection not established or connection lost
+      if (nConnFlagState == 1)
+        nConnFlagState = -1
+      endIf
+    else
+      // it means l_nIndex >= 0: connection established
+      // check if connection had not already been established
+      if (nConnFlagState != 1)
+        // delay data output to avoid sync issues with client
+        delay(1.0)
+        // flag connection as established
+        nConnFlagState = 1
+      endIf
+    endIf
+  endWhile
+end]]></Code>
+  </Program>
+</Programs>

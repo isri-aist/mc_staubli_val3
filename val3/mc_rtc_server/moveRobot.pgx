@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Programs xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.staubli.com/robotics/VAL3/Program/2">
+  <Program name="moveRobot" access="public">
+    <Parameters xmlns="http://www.staubli.com/robotics/VAL3/Param/1">
+      <Parameter name="x_nJointPose" type="num" xsi:type="array" use="reference" />
+    </Parameters>
+    <Locals>
+      <Local name="l_jJointRx" type="jointRx" xsi:type="array" size="1" />
+      <Local name="l_nInputByte" type="num" xsi:type="array" size="6" />
+    </Locals>
+    <Code><![CDATA[begin
+  fromBinary(x_nJointPose, 24, "4.0l", l_nInputByte)
+
+  l_jJointRx.j1 = l_nInputByte[0] / 3.14 * 180.0
+  l_jJointRx.j2 = l_nInputByte[1] / 3.14 * 180.0
+  l_jJointRx.j3 = l_nInputByte[2] / 3.14 * 180.0
+  l_jJointRx.j4 = l_nInputByte[3] / 3.14 * 180.0
+  l_jJointRx.j5 = l_nInputByte[4] / 3.14 * 180.0
+  l_jJointRx.j6 = l_nInputByte[5] / 3.14 * 180.0
+
+  logMsg(toString(".4",l_jJointRx.j1))
+
+  movej(l_jJointRx, tTool, mNomSpeed)
+end]]></Code>
+  </Program>
+</Programs>

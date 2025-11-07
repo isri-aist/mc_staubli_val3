@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Programs xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.staubli.com/robotics/VAL3/Program/2">
+  <Program name="sendState">
+    <Locals>
+      <Local name="l_nJntSpeed" type="num" xsi:type="array" size="6" />
+      <Local name="l_jJointPose" type="jointRx" xsi:type="array" size="1" />
+      <Local name="l_nTime" type="num" xsi:type="array" size="1" />
+      <Local name="l_nJointArray" type="num" xsi:type="array" size="6" />
+      <Local name="l_nDeg2Rad" type="num" xsi:type="array" size="1" />
+      <Local name="l_nRetVal" type="num" xsi:type="array" size="1" />
+      <Local name="l_nDataByte" type="num" xsi:type="array" size="6" />
+    </Locals>
+    <Code><![CDATA[begin
+  l_nDeg2Rad = 0.01745329251
+  while(true)
+    // only attempt to send data if flag indicates that connection is established
+    if(nConnFlagState == 1)
+      // fetch current joint feedback data
+      l_nTime = clock()
+      l_jJointPose = herej()
+      $getJntSpeedCmd(l_nJntSpeed)
+
+      nJointsPose[0] = l_jJointPose.j1 * l_nDeg2Rad
+      nJointsPose[1] = l_jJointPose.j2 * l_nDeg2Rad
+      nJointsPose[2] = l_jJointPose.j3 * l_nDeg2Rad
+      nJointsPose[3] = l_jJointPose.j4 * l_nDeg2Rad
+      nJointsPose[4] = l_jJointPose.j5 * l_nDeg2Rad
+      nJointsPose[5] = l_jJointPose.j6 * l_nDeg2Rad
+
+      toBinary(nJointsPose, 6, "4.0l", nDataOutByte)
+
+      l_nRetVal = sioSet(siTcpIpState, nDataOutByte)
+      if(l_nRetVal == -1)
+        popUpMsg("Delay in communication")
+      elseIf(l_nRetVal < size(nDataOutByte))
+        popUpMsg("Error while sending the data" + toString("", l_nRetVal))
+      endIf
+
+    else
+      delay(0.1)
+    endIf
+
+    // sequence task
+    delay(0)
+  endWhile
+end]]></Code>
+  </Program>
+</Programs>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Programs xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.staubli.com/robotics/VAL3/Program/2">
+  <Program name="start">
+    <Locals>
+      <Local name="l_nRetVal" type="num" xsi:type="array" size="1" />
+    </Locals>
+    <Code><![CDATA[begin
+  l_nRetVal = sioCtrl(siTcpIpMotion,"timeout", 0)
+  if(l_nRetVal != 0)
+    popUpMsg("Error while setting 'Motion' socket timeout")
+  endIf
+
+  l_nRetVal = sioCtrl(siTcpIpState, "timeout", 0)
+  if(l_nRetVal != 0)
+    popUpMsg("Error while setting 'State' socket timeout")
+  endIf
+
+  resetMotion()
+
+  // Clear the sockets buffer
+  clearBuffer(siTcpIpMotion)
+  clearBuffer(siTcpIpState)
+
+  // check if robot is not in emergency stop and wait until estop is reset
+  if(esStatus() == 2)
+    popUpMsg("Please reset E-Stop")
+    wait(esStatus() < 2)
+  endIf
+
+  // before anything else, enable power (only works if robot is in remote mode)
+  if(!isPowered())
+    if(workingMode() >= 4)
+      do
+        enablePower()
+        delay(2)
+      until isPowered()
+    else
+      popUpMsg("Power must be enabled manually")
+    endIf
+  endIf
+
+  // Create Tasks (Thread)
+  taskCreateSync "motionServer",0.04, bRecvOverrun, receiveCommands()
+  taskCreateSync "stateServer", 0.04, bFbkOverrun, sendState()
+
+  taskCreate "fetchStatusTask", 10, fetchStatus()
+end]]></Code>
+  </Program>
+</Programs>

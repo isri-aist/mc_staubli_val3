@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Programs xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.staubli.com/robotics/VAL3/Program/2">
+  <Program name="receiveCommands">
+    <Locals>
+      <Local name="l_nInternalBuffer" type="num" xsi:type="array" size="24" />
+      <Local name="l_nReadSize" type="num" xsi:type="array" size="1" />
+    </Locals>
+    <Code><![CDATA[begin
+  while true
+    l_nReadSize=sioGet(siTcpIpMotion, l_nInternalBuffer)
+
+    if(l_nReadSize == -1)
+      popUpMsg("Error in communication")
+    endIf
+
+    call moveRobot(l_nInternalBuffer)
+
+    delay(0)
+  endWhile
+end]]></Code>
+  </Program>
+</Programs>
