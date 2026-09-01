@@ -55,6 +55,20 @@ Then log-out and log-in or reboot, to confirm the new limit :
 ulimit -l
 ```
 
+* From devcontainer
+  
+In order to control the real robot when building with mc-rtc-superbuild devcontainer you need to add the following lines to the ```runArgs``` section in order to set the memory limits.
+
+```json
+// devcontainer.json
+{
+  "runArgs": [
+    "--ulimit",
+    "memlock=1000000000:1000000000"
+  ]
+}
+```
+
 ###  The path set to the ROS library
 
 `MCControlStaubli` will not pick up ROS libraries. If you're using `mc_rtc`'s ROS plugin, create a file with content: `/etc/ld.so.conf.d/ros.conf`
